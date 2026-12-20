@@ -5552,15 +5552,16 @@ function shuffleNextIndex(ok = () => true) {
 const soranixPlays = () => YT.on || (typeof spfOn === 'function' && spfOn());   // (not Spotify Premium: Spotify doesn't know the queue)
 function localUpNext() {
   if (!S.track) return QU.items.slice();   // nothing playing here: only what you queued
-  if (S.shuffle) return soranixPlays() ? [...QU.items, ...shufflePeek(30, r => !(typeof locOn === 'function' && locOn() && r.playable === false))] : null;
+  if (S.shuffle) return soranixPlays() ? [...QU.items, ...shufflePeek(S.now.length, r => !(typeof locOn === 'function' && locOn() && r.playable === false))] : null;
   // (YouTube Music: while a queued song plays, the playlist goes on after the song before it)
   const i = plIndexOfCurrent() >= 0 ? plIndexOfCurrent() : YT.on && S.now[S.plCur] ? S.plCur : -1;
   if (i < 0) return soranixPlays() ? QU.items.slice() : null;
   // only songs of the service you're on (a mixed playlist's others play after a switch)
   // (SoundCloud Go+ songs, which are skipped, aren't coming up)
   const mine = t => svcOfRow(t) === curRow() && !(t.mvt === 'SNIP' && svcOfRow(t) === 'sc');
-  const rest = S.now.slice(i + 1).filter(mine).slice(0, 30);
-  if (S.repeat === 1 && rest.length < 30) rest.push(...S.now.slice(0, i + 1).filter(mine).slice(0, 30 - rest.length));
+  // the whole rest of the list (with repeat on, then the songs before it again)
+  const rest = S.now.slice(i + 1).filter(mine);
+  if (S.repeat === 1) rest.push(...S.now.slice(0, i + 1).filter(mine));
   return [...QU.items.filter(mine), ...rest];
 }
 async function loadUpNext(fromSpotify = false) {
