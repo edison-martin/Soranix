@@ -1962,7 +1962,7 @@ app.whenReady().then(async () => {
   async function scFullTracks(tracks) {
     const have = new Map(tracks.filter(t => t?.title).map(t => [String(t.id), t]));
     const need = tracks.filter(t => t && !t.title).map(t => String(t.id));
-    for (let i = 0; i < need.length && i < 500; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
+    for (let i = 0; i < need.length && i < 10000; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
     return tracks.map(t => have.get(String(t?.id))).map(scSong).filter(Boolean);
   }
   const scPlMeta = new Map();
@@ -2089,8 +2089,8 @@ app.whenReady().then(async () => {
       if (x?.kind === 'playlist' || x?.kind === 'system-playlist') {
         const tracks = x.tracks || [], have = new Map(tracks.filter(t => t?.title).map(t => [String(t.id), t]));
         const need = tracks.filter(t => t && !t.title).map(t => String(t.id));
-        for (let i = 0; i < need.length && i < 500; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
-        return { kind: 'playlist', title: x.title || x.short_title || 'SoundCloud playlist', songs: tracks.map(t => have.get(String(t?.id))).map(song).filter(Boolean).slice(0, 500) };
+        for (let i = 0; i < need.length && i < 10000; i += 50) for (const t of scList(await scGet('/tracks?ids=' + need.slice(i, i + 50).join(',')))) have.set(String(t.id), t);
+        return { kind: 'playlist', title: x.title || x.short_title || 'SoundCloud playlist', songs: tracks.map(t => have.get(String(t?.id))).map(song).filter(Boolean) };
       }
       if (x?.kind === 'user') return { kind: 'tracks', title: x.username || '', songs: await pages(`/users/${x.id}/tracks?limit=50`, song) };
       throw new Error('Soranix can\'t download this kind of SoundCloud link');

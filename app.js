@@ -1404,21 +1404,37 @@ async function openLiked() {
   const base = { node: 'liked', kind: 'track', title: 'Liked Songs' }, map = it => mapTrack(it.track), pick = j => j;
   const full = await DB.get('liked'), first = await DB.get('liked1'), fresh = c => c?.rows?.length && Date.now() - c.at < PL_REFRESH;
   if (fresh(full)) return setView({ ...base, rows: full.rows.slice(), next: null, map, pick, savedAt: full.at });
-  if (fresh(first)) return setView({ ...base, rows: first.rows.slice(), next: first.next, map, pick, savedAt: first.at });
-  await loadPaged(base, '/me/tracks?limit=50', map);
-  const v = L.view;
-  if (v?.node === 'liked' && v.rows.length) DB.set('liked1', { at: Date.now(), rows: v.rows, next: v.next || null });
+  if (fresh(first)) setView({ ...base, rows: first.rows.slice(), next: first.next, map, pick, savedAt: first.at });
+  else {
+    await loadPaged(base, '/me/tracks?limit=50', map);
+    const v = L.view;
+    if (v?.node === 'liked' && v.rows.length) DB.set('liked1', { at: Date.now(), rows: v.rows, next: v.next || null });
+  }
+  const v = L.view; if (v?.node !== 'liked' || !v.next) return;
+  await loadAll(v);
+  if (L.view === v && !v.next && v.rows.length) DB.set('liked', { at: Date.now(), rows: v.rows.slice() });
 }
 async function loadMore() {
   if (L.view?.onMore) return L.view.onMore();   // YouTube Music's Discover: more of the selected section
   const v = L.view; if (!v?.next) return;
   $('#lib-more').disabled = true;
-  try { const j = v.pick(await api(v.next, { cache: v.cache })); const add = (j.items || []).map((it, i) => v.map(it, (j.offset || 0) + i)).filter(Boolean);
+  const all0 = v.all;
+  try { const j = v.pick(await api(v.next, { cache: v.cache })); if (v.all !== all0) return;   // (a search in the list started meanwhile and loads this page itself)
+    const add = (j.items || []).map((it, i) => v.map(it, (j.offset || 0) + i)).filter(Boolean);
     // (search: Spotify sometimes sends a result again on the next page)
     const seen = new Set(v.search ? v.rows.map(r => r.uri) : []);
     v.rows.push(...add.filter(r => !v.search || !r.uri || (!seen.has(r.uri) && seen.add(r.uri)))); v.next = j.next; if (v.node?.startsWith('pl:')) savePlaylistPart(v); }
   catch (e) { libStatus('Error: ' + e.message); }
   if (L.view === v) renderView();
+}
+/* Keep pressing More for a list until it's all in (stops if you open something else) */
+async function loadAll(v) {
+  for (let n = 0; v && L.view === v && v.next && !v.all && n < 1000; n++) {   // (v.all: searching in the list took over)
+    if (v.node?.startsWith('pl:') && overBudget('/playlists/x/items')) { libStatus('Loaded as much as is safe for now. Press More in a few minutes for the rest.'); break; }
+    const before = v.next;
+    await loadMore();
+    if (v.next === before) break;   // (a page failed: leave More for a retry)
+  }
 }
 
 async function openNode(id) {
@@ -1505,13 +1521,15 @@ async function openOwnPlaylist(p) {
   const c = await DB.get(node);
   if (c && p.snapshot && c.snapshot === p.snapshot) {
     // nothing changed on Spotify since we saved it: no requests at all (More continues where the saved part ends)
-    return setView({ ...base, rows: c.rows.slice(), next: c.next || null, map: mapItem, pick: j => j, savedAt: c.at });
+    setView({ ...base, rows: c.rows.slice(), next: c.next || null, map: mapItem, pick: j => j, savedAt: c.at });
+    return loadAll(L.view);
   }
-  // Only the first page is downloaded; more pages come when you ask for them (More, or searching
-  // inside the playlist), and every page you've seen is saved with Spotify's version stamp.
+  // The first page, then the rest page by page until the whole playlist is in; every page is
+  // saved with Spotify's version stamp.
   await loadPaged(base, `/playlists/${p.id}/items?limit=50`, mapItem);
   const v = L.view; if (v?.node !== node || !v.rows.length) return;
   savePlaylistPart(v);
+  await loadAll(v);
 }
 /* save what's loaded of a playlist (all of it, or the first pages plus where to continue) */
 function savePlaylistPart(v) {
@@ -1778,7 +1796,7 @@ async function tracksOf(r) {
   else if (r.type === 'playlist' && !(await spwReady())) { const e = await embedTracks(r); return e ? e.rows.slice() : []; }   // (someone else's: up to 100)
   else return [];
   let n = 0;
-  while (url && n++ < 20) { const j = await api(url, { bulk: n > 1, cache: r.type === 'album' ? 90 * DAY : 0 }); all.push(...j.items.map((it, i) => map(it, (j.offset || 0) + i)).filter(Boolean)); url = j.next; }
+  while (url && n++ < 1000) { const j = await api(url, { bulk: n > 1, cache: r.type === 'album' ? 90 * DAY : 0 }); all.push(...j.items.map((it, i) => map(it, (j.offset || 0) + i)).filter(Boolean)); url = j.next; }
   const snap = r.type === 'playlist' && (plById(r.id)?.snapshot || r.snapshot);
   if (!url && snap) DB.set('pl:' + r.id, { snapshot: snap, at: Date.now(), rows: all });
   return all;
