@@ -27,6 +27,6 @@ test('videos, their channel and length; live has no length; the token for More; 
 test('the YouTube tab is offered in YouTube Music only, and its videos play as themselves', () => {
   assert.match(YTM, /\['youtube', 'YouTube'\]\];/);
   assert.match(YTM, /YT\.svc === 'ytm' \? YT_TABS : YT_TABS\.filter\(t => t\[0\] !== 'youtube'\)/);
-  assert.match(YTM, /if \(YT\.svc !== 'ytm' \|\| t\.mvt === 'YT'\) return self;/);
+  assert.match(YTM, /if \(t\.mvt === 'YT'\) return YT\.video && isShown\('lyr'\) \? self : \(await ytAudioId\(t\)\) \|\| self;/);
   assert.match(YTM, /f === 'youtube' \? window\.desktop\.ytWebSearch\(ask, nx\)/);
 });

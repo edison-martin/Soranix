@@ -583,7 +583,10 @@ const ytAudioId = async t => (t.id in YT.audioOf ? YT.audioOf[t.id]
   : (YT.audioOf[t.id] = await ytCached('audio:' + t.id, YT_KEEP.lookup, () => ytCall('songFor', t.name, t.artist)).catch(() => null)));
 async function ytVersion(t) {
   const self = { videoId: t.id, dur: t.dur };
-  if (YT.svc !== 'ytm' || t.mvt === 'YT') return self;   // (SoundCloud: songs only; a YouTube video: itself, sound only)
+  if (YT.svc !== 'ytm') return self;   // (SoundCloud: songs only, played as they are)
+  // a video from YouTube itself: YouTube Music's own audio track when there's a sure match (same
+  // title and artist), otherwise the video as it is (talks, podcasts, edits), sound only
+  if (t.mvt === 'YT') return YT.video && isShown('lyr') ? self : (await ytAudioId(t)) || self;
   if (YT.video && isShown('lyr')) return isVideoRow(t) ? self : (await ytVideoId(t)) || self;
   return isVideoRow(t) ? (await ytAudioId(t)) || self : self;
 }
