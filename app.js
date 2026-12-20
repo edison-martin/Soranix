@@ -2357,7 +2357,14 @@ function sleepMenu() {
     { label: S.sleepAt ? `Turn off (${left} min left)` : 'Turn off', fn: () => setSleep(0), disabled: !S.sleepAt && !S.sleepEnd },
   ];
 }
-/* the menu itself. src: { from: 'pl' | 'lib' | 'now', indices?, playlist? } */
+/* Play in a song's menu. One song from a list (library, Up Next, Queue) plays the way a double-click
+   does, so the list goes on after it (src.onPlay); songs you picked several of play on their own. */
+function menuPlay(tracks, src) {
+  if (src.from === 'pl') return playFromPl(src.indices[0]);
+  if (tracks.length === 1 && src.onPlay) return src.onPlay();
+  return playList(tracks, 0);
+}
+/* the menu itself. src: { from: 'pl' | 'lib' | 'now', indices?, playlist?, onPlay? } */
 async function songMenu(e, tracks, src) {
   e.preventDefault(); e.stopPropagation();
   if (!tracks.length) return;
@@ -2368,10 +2375,7 @@ async function songMenu(e, tracks, src) {
   const likeItem = { label: 'Save to Liked Songs', key: 'L', fn: () => setLiked(tracks, true) };
   const artists = one?.artists?.length ? one.artists : one?.artistId ? [{ id: one.artistId, name: one.artist }] : [];
   const items = [
-    { label: tracks.length > 1 ? `Play ${songs(tracks.length)}` : 'Play', key: 'Enter', fn: () => {
-      if (src.from === 'pl') return playFromPl(src.indices[0]);
-      playList(tracks, 0);
-    } },
+    { label: tracks.length > 1 ? `Play ${songs(tracks.length)}` : 'Play', key: 'Enter', fn: () => menuPlay(tracks, src) },
     { label: 'Add to queue', key: 'Q', fn: () => addToQueue(tracks) },
     src.from !== 'pl' && { label: 'Add to Soranix playlist', key: 'E', fn: () => { const n = plAdd(tracks, false); showMsg(`ADDED ${songs(n).toUpperCase()} TO PLAYLIST`); } },
     { label: 'Add to My playlists', key: 'M', sub: () => mixMenu(tracks) },
@@ -2460,7 +2464,7 @@ function setupContextMenus() {
     // (YouTube Music / SoundCloud playlists: their own menu, as albums and artists, in containerMenu)
     if (!tracks.length) return rows[0].type === 'playlist' && !YT.on ? playlistMenu(e, rows[0]) : containerMenu(e, rows[0]);
     const pl = L.view.node?.startsWith('pl:') ? S.playlists.find(p => 'pl:' + p.id === L.view.node) : null;
-    songMenu(e, tracks, { from: 'lib', playlist: pl });
+    songMenu(e, tracks, { from: 'lib', playlist: pl, onPlay: L.sel.size === 1 ? () => activateRow(i) : null });
   });
   const nowMenu = e => { const t = nowTrack(); if (t) songMenu(e, [t], { from: 'now' }); else e.preventDefault(); };
   $('#marquee').addEventListener('contextmenu', nowMenu);
@@ -5637,7 +5641,7 @@ function setupUpNext() {
   box.ondblclick = e => { const r = e.target.closest('.upn-row'); if (r) jumpUpNext(+r.dataset.i); };
   box.addEventListener('contextmenu', e => {
     const r = e.target.closest('.upn-row'); if (!r) return;
-    songMenu(e, [UPN.items[+r.dataset.i]], { from: 'lib' });
+    songMenu(e, [UPN.items[+r.dataset.i]], { from: 'lib', onPlay: () => jumpUpNext(+r.dataset.i) });
   });
   $('#upn-refresh').onclick = () => { showMsg('RELOADING UP NEXT FROM SPOTIFY', 1000); loadUpNext(true); };
   $('#upn-add').onclick = () => { showWin('lib', true); if (S.me) $('#q').focus(); };
@@ -5711,7 +5715,7 @@ function setupQueueWin() {
   box.ondblclick = e => { const r = e.target.closest('.upn-row'); if (r) jumpQueue(+r.dataset.i); };
   box.addEventListener('contextmenu', e => {
     const r = e.target.closest('.upn-row'); if (!r) return;
-    songMenu(e, [QU.items[+r.dataset.i]], { from: 'lib' });
+    songMenu(e, [QU.items[+r.dataset.i]], { from: 'lib', onPlay: () => jumpQueue(+r.dataset.i) });
   });
   $('#qu-add').onclick = () => { showWin('lib', true); if (S.me) $('#q').focus(); };
   $('#qu-clear').onclick = async () => {
