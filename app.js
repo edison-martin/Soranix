@@ -5522,11 +5522,40 @@ function upNextSoon(ms = 1200) { clearTimeout(UPN.timer); UPN.timer = setTimeout
 /* What plays next, worked out here when the song is from Soranix's playlist (or a mix) and
    shuffle is off: your queued songs first, then the rest of the list. No request needed.
    Otherwise (shuffle, or music started elsewhere) Spotify is asked. */
+/* Shuffle in YouTube Music / Spotify Free / Local player: the order is drawn ahead of time (each
+   song once, then a new round), so Up Next can show what really plays next. A new list or a
+   changed length draws again. ok(row) leaves out songs a player can't play. */
+const SH = { bag: [], list: null, len: 0, cur: null };
+const shuffled = a => { for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [a[i], a[j]] = [a[j], a[i]]; } return a; };
+function shuffleFill(n) {
+  const cur = S.now[S.plCur];
+  if (SH.list !== S.now || SH.len !== S.now.length) { SH.list = S.now; SH.len = S.now.length; SH.cur = cur; SH.bag = shuffled(S.now.filter(r => r !== cur)); }
+  // a song you picked yourself has had its turn in this round
+  if (cur !== SH.cur) { SH.cur = cur; const k = SH.bag.indexOf(cur); if (k >= 0) SH.bag.splice(k, 1); }
+  if (SH.bag.some(r => !S.now.includes(r))) SH.bag = SH.bag.filter(r => S.now.includes(r));
+  while (SH.bag.length < n && S.now.length > 1) {
+    const round = shuffled(S.now.slice());
+    if (round[0] === (SH.bag.at(-1) || cur)) round.push(round.shift());   // (never the same song twice in a row)
+    SH.bag.push(...round);
+  }
+}
+function shufflePeek(n, ok = () => true) { shuffleFill(n + 5); return SH.bag.filter(ok).slice(0, n); }
+function shuffleNextIndex(ok = () => true) {
+  if (S.now.length === 1) return ok(S.now[0]) ? 0 : -1;
+  shuffleFill(1);
+  for (let tries = 0; tries < 2; tries++) {
+    while (SH.bag.length) { const r = SH.bag.shift(); const i = S.now.indexOf(r); if (i >= 0 && ok(r) && (S.now.length === 1 || r !== S.now[S.plCur])) { SH.cur = r; return i; } }
+    SH.list = null; shuffleFill(1);
+  }
+  return -1;
+}
+const soranixPlays = () => YT.on || (typeof spfOn === 'function' && spfOn());   // (not Spotify Premium: Spotify doesn't know the queue)
 function localUpNext() {
   if (!S.track) return QU.items.slice();   // nothing playing here: only what you queued
-  if (S.shuffle) return null;
+  if (S.shuffle) return soranixPlays() ? [...QU.items, ...shufflePeek(30, r => !(typeof locOn === 'function' && locOn() && r.playable === false))] : null;
   // (YouTube Music: while a queued song plays, the playlist goes on after the song before it)
-  const i = plIndexOfCurrent() >= 0 ? plIndexOfCurrent() : YT.on && S.now[S.plCur] ? S.plCur : -1; if (i < 0) return null;
+  const i = plIndexOfCurrent() >= 0 ? plIndexOfCurrent() : YT.on && S.now[S.plCur] ? S.plCur : -1;
+  if (i < 0) return soranixPlays() ? QU.items.slice() : null;
   // only songs of the service you're on (a mixed playlist's others play after a switch)
   // (SoundCloud Go+ songs, which are skipped, aren't coming up)
   const mine = t => svcOfRow(t) === curRow() && !(t.mvt === 'SNIP' && svcOfRow(t) === 'sc');
@@ -5536,7 +5565,7 @@ function localUpNext() {
 }
 async function loadUpNext(fromSpotify = false) {
   if ((!S.me && !YT.on) || !(isShown('eq') || isShown('qu')) || UPN.loading) return;
-  const local = !fromSpotify && localUpNext();
+  const local = (!fromSpotify || soranixPlays()) && localUpNext();   // (Spotify is only asked when it plays the music)
   if (local) {
     const seen = new Set([S.track?.uri, songKey({ name: S.track?.name, artist: S.track?.artists?.[0]?.name })]);
     UPN.items = local.filter(t => { if (!t?.uri) return false; const k = songKey(t); if (seen.has(t.uri) || seen.has(k)) return false; seen.add(t.uri); seen.add(k); return true; });

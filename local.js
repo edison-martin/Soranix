@@ -180,8 +180,8 @@ const lfPlayer = {
     if (S.repeat === 2 && LF_AUDIO.id) { lfPlayer.seek(0); return lfPlayer.resume(); }
     if (QU.items.length) return lfPlayQueued();
     if (S.shuffle && S.now.length) {
-      const pool = S.now.map((r, idx) => idx).filter(idx => S.now[idx]?.playable !== false && (S.now.length === 1 || idx !== S.plCur));
-      const pick = pool.length ? pool[Math.floor(Math.random() * pool.length)] : Math.floor(Math.random() * S.now.length);
+      let pick = shuffleNextIndex(r => r?.playable !== false);
+      if (pick < 0) pick = Math.floor(Math.random() * S.now.length);
       return lfPlayIndex(pick);
     }
     if (S.now[S.plCur + 1]) return lfPlayIndex(S.plCur + 1);

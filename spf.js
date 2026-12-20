@@ -646,8 +646,8 @@ const spfPlayer = {
     if (S.repeat === 2 && SPF.track) { spfPlayer.seek(0); return spfPlayer.resume(); }
     if (QU.items.length) return spfPlayQueued();
     if (S.shuffle && S.now.length) {
-      let pick = Math.floor(Math.random() * S.now.length);
-      if (S.now.length > 1 && pick === S.plCur) pick = (pick + 1 + Math.floor(Math.random() * (S.now.length - 1))) % S.now.length;
+      let pick = shuffleNextIndex();
+      if (pick < 0) pick = Math.floor(Math.random() * S.now.length);
       return spfPlayIndex(pick);
     }
     if (S.now[S.plCur + 1]) return spfPlayIndex(S.plCur + 1);

@@ -526,7 +526,7 @@ const ytPlayer = {
   nextTrack() {
     if (S.repeat === 2 && S.track) return ytCall('seek', 0);
     if (QU.items.length) return ytPlayQueued();
-    if (S.shuffle && S.now.length) return playIndex(Math.floor(Math.random() * S.now.length));
+    if (S.shuffle && S.now.length) { const k = shuffleNextIndex(); return playIndex(k >= 0 ? k : Math.floor(Math.random() * S.now.length)); }
     // after a queued song: the playlist goes on after the song that played before it
     if (S.now[S.plCur + 1]) return playIndex(S.plCur + 1);
     if (S.repeat === 1 && S.now.length) return playIndex(0);
