@@ -74,6 +74,7 @@ contextBridge.exposeInMainWorld('desktop', {
   limusicLyrics: id => ipcRenderer.invoke('limusic-lyrics', id),
   // Song comments for YouTube Music: read, load more/replies, like, post, and subscribe via youtube.com
   ytComments: id => ipcRenderer.invoke('yt-comments', id),
+  ytWebSearch: (q, token) => ipcRenderer.invoke('yt-web-search', q, token || null),
   ytCommentsMore: (ctx, token) => ipcRenderer.invoke('yt-comments-more', ctx, token),
   ytLikeComment: (action, ctx) => ipcRenderer.invoke('yt-like-comment', action, ctx),
   ytDeleteComment: (action, ctx) => ipcRenderer.invoke('yt-like-comment', action, ctx),

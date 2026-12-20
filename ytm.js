@@ -583,7 +583,7 @@ const ytAudioId = async t => (t.id in YT.audioOf ? YT.audioOf[t.id]
   : (YT.audioOf[t.id] = await ytCached('audio:' + t.id, YT_KEEP.lookup, () => ytCall('songFor', t.name, t.artist)).catch(() => null)));
 async function ytVersion(t) {
   const self = { videoId: t.id, dur: t.dur };
-  if (YT.svc !== 'ytm') return self;   // (SoundCloud: songs only, played as they are)
+  if (YT.svc !== 'ytm' || t.mvt === 'YT') return self;   // (SoundCloud: songs only; a YouTube video: itself, sound only)
   if (YT.video && isShown('lyr')) return isVideoRow(t) ? self : (await ytVideoId(t)) || self;
   return isVideoRow(t) ? (await ytAudioId(t)) || self : self;
 }
@@ -922,7 +922,8 @@ async function ytOpenNode(id) {
 }
 /* Search, with YouTube Music's filter buttons: All, Songs, Videos, Albums, Artists, Playlists.
    Each kind of answer is kept for a day, like any search. */
-const YT_TABS = [['all', 'All'], ['songs', 'Songs'], ['videos', 'Videos'], ['albums', 'Albums'], ['artists', 'Artists'], ['playlists', 'Playlists']];
+// (YouTube: YouTube itself, any video, played as sound only)
+const YT_TABS = [['all', 'All'], ['songs', 'Songs'], ['videos', 'Videos'], ['albums', 'Albums'], ['artists', 'Artists'], ['playlists', 'Playlists'], ['youtube', 'YouTube']];
 const SC_TABS = [['all', 'Everything'], ['songs', 'Tracks'], ['artists', 'People'], ['albums', 'Albums'], ['playlists', 'Playlists']];
 const subParts = sub => String(sub || '').split(' \u2022 ').map(s => s.trim()).filter(s => s && !/^(album|single|ep|artist|playlist|song|video)$/i.test(s));
 function ytItem(it) {
@@ -940,11 +941,12 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
   // search commands (artist:"Name"...): their words are searched, and the results kept to what was
   // asked. Stations are searched by the words alone
   const cmd = SEARCHCMD.parse(q), ask = cmd.any ? cmd.words : q, checks = cmd.any && kind !== 'playlist' && !/^(rb|ti|pd)$/.test(YT.svc);
-  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'rb' ? RB_TABS : YT.svc === 'ti' ? TI_TABS : YT.svc === 'pd' ? [['playlists', 'Start a station']] : YT_TABS, tabKey: filter, onTab: k => ytSearch(q, k, false) };
+  const view = { node: 'ytsearch', title: 'Search: ' + q, sub: W().name, kind, rows: [], loading: true, tabs: YT.svc === 'sc' ? SC_TABS : YT.svc === 'nd' ? ND_TABS : YT.svc === 'px' ? PX_TABS : YT.svc === 'rb' ? RB_TABS : YT.svc === 'ti' ? TI_TABS : YT.svc === 'pd' ? [['playlists', 'Start a station']] : YT.svc === 'ytm' ? YT_TABS : YT_TABS.filter(t => t[0] !== 'youtube'), tabKey: filter, onTab: k => ytSearch(q, k, false) };
   setView(view, push);
   try {
     const f = filter === 'all' ? '' : filter;
-    const page = (tab, f) => ytCached(`q3:${tab}:${ask.toLowerCase()}`, YT_KEEP.search, () => ytCall('findPage', ask, f));
+    const find = (f, nx) => f === 'youtube' ? window.desktop.ytWebSearch(ask, nx) : nx ? ytCall('findPage', ask, f, nx) : ytCall('findPage', ask, f);
+    const page = (tab, f) => ytCached(`q3:${tab}:${ask.toLowerCase()}`, YT_KEEP.search, () => find(f));
     // YouTube Music's mixed "All" results have only about 15 songs and no next page: the Songs
     // results (the same saved answer as the Songs tab's) are asked for along with them and follow them
     const both = filter === 'all' && YT.svc === 'ytm';
@@ -967,7 +969,7 @@ async function ytSearch(q, filter = YT.searchTab || 'all', push = true) {
       if (!view.canMore()) return;
       busy = true; renderView(); libStatus('Loading more...');
       try {
-        const r = next === 'songs' ? await ytCall('findPage', ask, 'songs') : await ytCall('findPage', ask, fMore, next);
+        const r = next === 'songs' ? await ytCall('findPage', ask, 'songs') : await find(fMore, next);
         next = r.next;
         const before = found.length;
         addNew(r.items);

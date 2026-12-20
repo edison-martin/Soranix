@@ -1272,6 +1272,42 @@ app.whenReady().then(async () => {
     return { items, nextToken, totalText, disabled, createParams };
   }
 
+  // Search on YouTube itself (not YouTube Music): videos only, one page at a time with the token for
+  // the next. Each video comes back like a YouTube Music song (type 'YT': played as it is, sound only).
+  function ytWebSearchParse(j) {
+    const out = [], seen = new Set(); let next = null;
+    const txt = o => o?.simpleText || (Array.isArray(o?.runs) ? o.runs.map(r => r.text || '').join('') : '');
+    const toMs = s => String(s || '').split(':').reduce((a, n) => a * 60 + (+n || 0), 0) * 1000;
+    const walk = node => {
+      if (!node || typeof node !== 'object') return;
+      if (Array.isArray(node)) { for (const x of node) walk(x); return; }
+      const v = node.videoRenderer;
+      if (v?.videoId && !seen.has(v.videoId)) {
+        seen.add(v.videoId);
+        const thumbs = v.thumbnail?.thumbnails || [];
+        const live = (v.badges || []).some(b => /LIVE/.test(b.metadataBadgeRenderer?.style || '')) || !v.lengthText;
+        out.push({ videoId: v.videoId, type: 'YT', title: txt(v.title), artists: [txt(v.ownerText || v.longBylineText)].filter(Boolean), album: '', albumId: '',
+          dur: live ? 0 : toMs(txt(v.lengthText)), img: thumbs[0]?.url || '', imgLarge: thumbs.at(-1)?.url || '', kind: 'track' });
+        return;
+      }
+      const tok = node.continuationItemRenderer?.continuationEndpoint?.continuationCommand?.token;
+      if (tok) { next = tok; return; }
+      for (const k of Object.keys(node)) walk(node[k]);
+    };
+    walk(j);
+    return { items: out, next };
+  }
+  ipcMain.handle('yt-web-search', async (_e, q, token) => {
+    const clientVersion = '2.20250401.01.00';
+    const context = { client: { clientName: 'WEB', clientVersion, hl: 'en', gl: 'US' } };
+    const body = token ? { context, continuation: String(token) } : { context, query: String(q || ''), params: 'EgIQAQ==' };   // (EgIQAQ: videos only)
+    const r = await fetch('https://www.youtube.com/youtubei/v1/search?prettyPrint=false', {
+      method: 'POST', headers: ytGuestHeaders('https://www.youtube.com/results?search_query=' + encodeURIComponent(String(q || '')), clientVersion), body: JSON.stringify(body),
+    });
+    if (!r.ok) throw new Error('YouTube said ' + r.status);
+    return ytWebSearchParse(await r.json());
+  });
+
   // Song comments for YouTube Music: fast direct InnerTube /next fetch (no HTML watch page download).
   ipcMain.handle('yt-comments', async (_e, id) => {
     const vid = String(id || '').trim();
